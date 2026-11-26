@@ -61,6 +61,19 @@ enum Integration {
             throw AppError("Photo was not imported.")
         }
         try require(photo.layout == .dual && photo.width == 5792, "The source JPEG was classified incorrectly.")
+        let singlePhotoURL = camera.appendingPathComponent("SAM_0001.JPG")
+        try manager.copyItem(at: photoURL, to: singlePhotoURL)
+        guard let singlePhoto = try library.ingest(singlePhotoURL, known: [], cancellation: token) else {
+            throw AppError("The single-lens photo was not imported.")
+        }
+        try require(singlePhoto.layout == .single, "The single-lens photo was classified incorrectly.")
+        let singlePhotoPreview = try Processing.preview(singlePhoto, library: library, cancellation: token) { _ in }
+        try require(singlePhotoPreview == library.url(singlePhoto), "The flat photo preview should use the original.")
+        let singlePhotoExport = try Processing.export(singlePhoto, library: library, folder: exports,
+                                                      panorama: .original, cancellation: token) { _ in }
+        try require(singlePhotoExport.lastPathComponent == singlePhotoURL.lastPathComponent &&
+                    Library.digest(singlePhotoExport, cancellation: token) == singlePhoto.id,
+                    "Original photo export changed the filename or file bytes.")
         try library.save([photo])
         let reloaded = try library.load()
         try require(reloaded.first?.id == photo.id, "The library index did not reload.")
@@ -90,6 +103,13 @@ enum Integration {
         try require(second.lastPathComponent == "360_0001-360-2.jpg", "A matching output name was not handled.")
         let tagged = try Inspector.read(output, id: "jpeg", originalName: output.lastPathComponent, kind: .photo)
         try require(tagged.layout == .sphere && tagged.height == 2896, "JPEG export dimensions or projection were wrong.")
+        guard let spherePhoto = try library.ingest(output, known: [], cancellation: token) else {
+            throw AppError("The tagged panorama was not imported.")
+        }
+        let spherePhotoExport = try Processing.export(spherePhoto, library: library, folder: exports,
+                                                      cancellation: token) { _ in }
+        try require(try Library.digest(spherePhotoExport, cancellation: token) == spherePhoto.id,
+                    "The matching spherical JPEG format should copy the original bytes.")
         for format in [PanoramaExport.png, .tiff] {
             let image = try Processing.export(photo, library: library, folder: exports, panorama: format,
                                               cancellation: token) { _ in }
@@ -133,11 +153,31 @@ enum Integration {
             throw AppError("Video was not imported.")
         }
         try require(clip.layout == .dual && clip.width == 4096, "The source MP4 was classified incorrectly.")
+        let singleVideoURL = camera.appendingPathComponent("SAM_0002.MP4")
+        try manager.copyItem(at: videoURL, to: singleVideoURL)
+        guard let singleVideo = try library.ingest(singleVideoURL, known: [], cancellation: token) else {
+            throw AppError("The single-lens video was not imported.")
+        }
+        try require(singleVideo.layout == .single, "The single-lens video was classified incorrectly.")
+        let singleVideoPreview = try Processing.preview(singleVideo, library: library, cancellation: token) { _ in }
+        try require(singleVideoPreview == library.url(singleVideo), "Flat video preview should play the original.")
+        let singleVideoExport = try Processing.export(singleVideo, library: library, folder: exports,
+                                                      panorama: .original, cancellation: token) { _ in }
+        try require(singleVideoExport.lastPathComponent == singleVideoURL.lastPathComponent &&
+                    Library.digest(singleVideoExport, cancellation: token) == singleVideo.id,
+                    "Original 4K video export changed the filename or file bytes.")
         let start = Date()
         let videoPreview = try Processing.preview(clip, library: library, cancellation: token) { _ in }
         let proxy = AVURLAsset(url: videoPreview)
         try require(proxy.tracks(withMediaType: .video).first?.naturalSize.width == 1280, "The video proxy has the wrong resolution.")
         let videoOutput = try Processing.export(clip, library: library, folder: exports, cancellation: token) { _ in }
+        guard let sphereVideo = try library.ingest(videoOutput, known: [], cancellation: token) else {
+            throw AppError("The tagged video panorama was not imported.")
+        }
+        let sphereVideoExport = try Processing.export(sphereVideo, library: library, folder: exports,
+                                                      cancellation: token) { _ in }
+        try require(try Library.digest(sphereVideoExport, cancellation: token) == sphereVideo.id,
+                    "The matching spherical MP4 format should copy the original bytes.")
         let asset = AVURLAsset(url: videoOutput)
         let spherical = try SphericalMP4.isEquirectangular(videoOutput)
         let bytes = try Data(contentsOf: videoOutput)

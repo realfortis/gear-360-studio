@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Show single-lens photos and videos in a flat preview and export original files without re-encoding.
+- Copy compatible, already-tagged panoramas directly. Use maximum-quality JPEG encoding and a source-aware bitrate for newly rendered panoramas.
+- Add the Gear 360 Studio app icon.
+
 ## 0.4.1
 
 - Distinguish a USB claim by macOS’s Image Capture service from other interface errors and from a timeout after the interface opens.

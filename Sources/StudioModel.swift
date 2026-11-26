@@ -38,6 +38,8 @@ final class StudioModel: ObservableObject {
     }
     @Published var search = ""
     @Published private(set) var preview: PreviewContent?
+    @Published private(set) var flatImage: NSImage?
+    @Published private(set) var flatPlayer: AVPlayer?
     @Published private(set) var previewProgress: Double?
     @Published private(set) var previewError: String?
     @Published private(set) var busy: String?
@@ -111,7 +113,8 @@ final class StudioModel: ObservableObject {
     }
     var selected: [Media] { visibleItems.filter { selection.contains($0.id) } }
     var focused: Media? { selected.count == 1 ? selected.first : nil }
-    var exportable: [Media] { selected.filter { $0.deletedAt == nil && $0.canProcess } }
+    var originalsForExport: [Media] { selected.filter { $0.deletedAt == nil } }
+    var exportable: [Media] { originalsForExport.filter(\.canProcess) }
     var photosForExport: [Media] { exportable.filter { $0.kind == .photo } }
     var canRetry: Bool { busy == nil && jobs.contains(where: \.retryable) }
     var canDelete: Bool { busy == nil && scope != .deleted && !selected.isEmpty }
@@ -370,10 +373,13 @@ final class StudioModel: ObservableObject {
         preparing?.cancel()
         preparing = nil
         preview?.player?.pause()
+        flatPlayer?.pause()
         preview = nil
+        flatPlayer = nil
+        flatImage = nil
         previewError = nil
         previewProgress = nil
-        guard let media = focused, media.deletedAt == nil, media.canProcess, let library else { return }
+        guard let media = focused, media.deletedAt == nil, let library else { return }
         let token = Cancellation()
         preparing = token
         previewProgress = 0
@@ -384,6 +390,12 @@ final class StudioModel: ObservableObject {
                     Task { @MainActor in update?.updatePreview(fraction, token: token) }
                 }
                 try token.check()
+                if !media.canProcess {
+                    let image = media.kind == .photo ? NSImage(contentsOf: url) : nil
+                    if media.kind == .photo && image == nil { throw AppError("The image could not be decoded.") }
+                    await self?.finishFlatPreview(url: url, image: image, token: token)
+                    return
+                }
                 let photo = try media.kind == .photo ? PixelFrames.from(Inspector.image(url)) : nil
                 await self?.finishPreview(url: url, photo: photo, token: token)
             } catch is CancellationError {
@@ -392,6 +404,14 @@ final class StudioModel: ObservableObject {
                 await self?.failPreview(error.localizedDescription, token: token)
             }
         }
+    }
+
+    private func finishFlatPreview(url: URL, image: NSImage?, token: Cancellation) {
+        guard preparing === token else { return }
+        preparing = nil
+        previewProgress = nil
+        if let image { flatImage = image }
+        else { flatPlayer = AVPlayer(url: url) }
     }
 
     private func updatePreview(_ fraction: Double, token: Cancellation) {
@@ -426,10 +446,11 @@ final class StudioModel: ObservableObject {
         }
     }
 
-    func pickExport() { pickExport(.jpeg) }
+    func pickExport() { pickExport(exportable.count == originalsForExport.count ? .jpeg : .original) }
 
     func pickExport(_ panorama: PanoramaExport, photosOnly: Bool = false) {
-        let media = photosOnly ? photosForExport : exportable
+        let media = if case .original = panorama { originalsForExport }
+        else { photosOnly ? photosForExport : exportable }
         guard !media.isEmpty, busy == nil else { return }
         let panel = NSOpenPanel()
         panel.title = "Choose an export folder"

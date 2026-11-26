@@ -208,7 +208,7 @@ struct Library {
         digest.map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func digest(_ url: URL, cancellation: Cancellation) throws -> String {
+    static func digest(_ url: URL, cancellation: Cancellation) throws -> String {
         let handle = try Foundation.FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var hasher = SHA256()

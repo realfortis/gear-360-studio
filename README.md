@@ -1,8 +1,10 @@
 # Gear 360 Studio
 
+<img src="Resources/AppIcon.png" width="96" alt="Gear 360 Studio app icon">
+
 An unofficial offline Mac utility for the 2017 Samsung Gear 360 (SM-R210). The universal release supports Intel and Apple silicon Macs running macOS 15 Sequoia or later.
 
-> Direct USB import is experimental. Card and folder import are the established workflows. On one Intel Mac running Sequoia, the app acquired the camera’s USB interface and timed out on the first MTP request.
+> Direct USB import has been verified with a Gear 360 (2017) on an Intel Mac running Sequoia. Repeated scans listed the camera’s files and imported both a photo and a video with the microSD card still in the camera. Earlier connections on the same Mac sometimes timed out on the first MTP request.
 
 ## Import and organize
 
@@ -27,16 +29,17 @@ Samsung’s Android pairing flow uses Wi-Fi Direct to transfer media. The camera
 
 ## View and export
 
-In a preview, drag or use the arrow keys to look around. Scroll or pinch to zoom. Video previews are generated and cached at up to 1280 pixels wide. The 1440 × 720 high-frame-rate recording mode is supported.
+Single-lens photos and videos open in a flat viewer. In a 360° preview, drag or use the arrow keys to look around. Scroll or pinch to zoom. Dual-lens video previews use a cached, lower-resolution copy at up to 1280 pixels wide. Exports read the full-size library originals. The 1440 × 720 high-frame-rate recording mode is supported.
 
 | Export option | Output |
 | --- | --- |
+| Original Files | Verified byte-for-byte copies, including single-lens media, with the source resolution, codec and metadata |
 | 360° JPEG or MP4 | Full 2:1 panorama as a JPEG with GPano tags, or an H.264 MP4 with Spherical Video V2 tags and AAC audio when present |
 | 360° PNG or TIFF | Full 2:1 photo panorama with lossless encoding and GPano tags |
 | 180° Wide Panorama | A flat cylindrical JPEG, centered on the viewing direction when a single photo is open |
 | Current View as JPEG | A flat JPEG using the open photo’s viewing direction, zoom, and aspect ratio, rendered from the full-size original |
 
-JPEG is the usual photo sphere format for sharing to 360-aware services. PNG and TIFF are useful as lossless masters. 360 playback depends on the viewer’s support for the file type and its panorama metadata. The export queue shows progress and lets you retry unfinished jobs. Each export gets a new filename if a file with that name already exists.
+Already-tagged panoramas are copied byte for byte when their existing format matches the export selection. Stitching produces new pixels. Choose PNG or TIFF for lossless encoding of stitched photos. Stitched JPEG and H.264 MP4 exports use lossy encoding at full panorama width, including 4096 × 2048 for 4K video. 360 playback depends on the viewer’s format and metadata support. The export queue shows progress and lets you retry unfinished jobs. The app adds a numeric suffix when a filename already exists.
 
 For an unrecognized camera file at a supported size, choose **Use SM-R210 Profile** if its original frame contains two side-by-side fisheye images. The profiles use published starting calibrations. Fixed blending can show ghosting near the seam for nearby objects. [Community SM-R210 calibration profiles](https://github.com/ultramango/gear360pano), [GPano XMP](https://developers.google.com/streetview/spherical-metadata), [Spherical Video V2](https://github.com/google/spatial-media/blob/master/docs/spherical-video-v2-rfc.md)
 

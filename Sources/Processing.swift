@@ -7,7 +7,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 enum PanoramaExport {
-    case jpeg, png, tiff
+    case original, jpeg, png, tiff
     case wide(yaw: Float)
     case currentView(ViewPose)
 
@@ -21,7 +21,7 @@ enum PanoramaExport {
 
     var isSpherical: Bool {
         switch self {
-        case .wide, .currentView: return false
+        case .original, .wide, .currentView: return false
         default: return true
         }
     }
@@ -47,7 +47,7 @@ enum Processing {
     static func preview(_ media: Media, library: Library, cancellation: Cancellation,
                         progress: (Double) -> Void) throws -> URL {
         let original = library.url(media)
-        if media.layout == .sphere { return original }
+        if media.layout != .dual { return original }
         let result = library.previews.appendingPathComponent(media.previewName)
         if Foundation.FileManager.default.fileExists(atPath: result.path) { return result }
         let preview = FrameSize(width: min(1280, media.width), height: min(1280, media.width) / 2)
@@ -59,18 +59,40 @@ enum Processing {
     static func export(_ media: Media, library: Library, folder: URL, panorama: PanoramaExport = .jpeg,
                        cancellation: Cancellation,
                        progress: (Double) -> Void) throws -> URL {
-        let stem = URL(fileURLWithPath: media.name).deletingPathExtension().lastPathComponent
+        let name = URL(fileURLWithPath: media.name)
+        let stem = name.deletingPathExtension().lastPathComponent
+        let source = library.url(media)
         let format = media.kind == .photo ? panorama : .jpeg
-        let suffix = media.kind == .photo ? format.fileExtension : "mp4"
-        let outputName = "\(stem)-\(format.nameSuffix)"
+        let preserve = if case .original = panorama {
+            true
+        } else {
+            media.layout == .sphere && panorama.isSpherical &&
+                (media.kind == .video || UTType(filenameExtension: name.pathExtension)?.conforms(to: format.type) == true)
+        }
+        let suffix = preserve ? name.pathExtension : media.kind == .photo ? format.fileExtension : "mp4"
+        let outputName = preserve ? stem : "\(stem)-\(format.nameSuffix)"
         var result = folder.appendingPathComponent("\(outputName).\(suffix)")
         var iteration = 2
         while Foundation.FileManager.default.fileExists(atPath: result.path) {
             result = folder.appendingPathComponent("\(outputName)-\(iteration).\(suffix)")
             iteration += 1
         }
+        if preserve {
+            let manager = Foundation.FileManager.default
+            let partial = folder.appendingPathComponent(".partial-\(UUID().uuidString)")
+            defer { try? manager.removeItem(at: partial) }
+            try cancellation.check()
+            try manager.copyItem(at: source, to: partial)
+            guard try Library.digest(partial, cancellation: cancellation) == media.id else {
+                throw AppError("The original copy could not be verified.")
+            }
+            try cancellation.check()
+            try manager.moveItem(at: partial, to: result)
+            progress(1)
+            return result
+        }
         let size = FrameSize(width: media.width, height: media.width / 2)
-        try process(media, from: library.url(media), to: result, size: size, isPreview: false, panorama: format,
+        try process(media, from: source, to: result, size: size, isPreview: false, panorama: format,
                     cancellation: cancellation, progress: progress)
         return result
     }
@@ -114,8 +136,7 @@ enum Processing {
             progress(0.8)
             try writeImage(image, to: path, captured: media.captured, panorama: panorama)
         case .video:
-            let bitRate = isPreview ? 2_500_000 : max(8_000_000, size.width * size.height * 5)
-            try writeVideo(from: source, to: path, size: size, profile: profile, bitRate: bitRate,
+            try writeVideo(from: source, to: path, size: size, profile: profile, bitRate: isPreview ? 2_500_000 : nil,
                            captured: media.captured, cancellation: cancellation, progress: progress)
             if !isPreview {
                 try cancellation.check()
@@ -152,7 +173,7 @@ enum Processing {
                                                         kCGImagePropertyExifDateTimeOriginal,
                                                         formatter.string(from: captured) as CFString)
         }
-        let options = panorama.type == .jpeg ? [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary : nil
+        let options = panorama.type == .jpeg ? [kCGImageDestinationLossyCompressionQuality: 1.0] as CFDictionary : nil
         CGImageDestinationAddImageAndMetadata(output, image, metadata, options)
         guard CGImageDestinationFinalize(output) else { throw AppError("The image export could not be saved.") }
     }
@@ -179,7 +200,7 @@ enum Processing {
         }
     }
 
-    static func writeVideo(from source: URL, to target: URL, size: FrameSize, profile: LensProfile?, bitRate: Int,
+    static func writeVideo(from source: URL, to target: URL, size: FrameSize, profile: LensProfile?, bitRate: Int?,
                            captured: Date?, cancellation: Cancellation, progress: (Double) -> Void) throws {
         let asset = AVURLAsset(url: source)
         let duration = asset.duration
@@ -196,11 +217,14 @@ enum Processing {
 
         let writer = try AVAssetWriter(outputURL: target, fileType: .mp4)
         writer.movieTimeScale = duration.timescale
+        let frameRate = max(24, Double(track.nominalFrameRate))
+        let sourceRate = Double(track.estimatedDataRate)
+        let targetRate = bitRate ?? Int(max(8_000_000, sourceRate, Double(size.width * size.height) * frameRate * 0.24))
         let settings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: bitRate,
+                AVVideoAverageBitRateKey: targetRate,
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel
             ],
             AVVideoColorPropertiesKey: [

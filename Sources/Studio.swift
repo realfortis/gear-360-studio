@@ -20,7 +20,7 @@ struct Gear360Studio: App {
                     .disabled(!model.available || model.busy != nil)
                 Button("Export Selected…", action: model.pickExport)
                     .keyboardShortcut("e")
-                    .disabled(model.exportable.isEmpty || model.busy != nil)
+                    .disabled(model.originalsForExport.isEmpty || model.busy != nil)
             }
             CommandMenu("Library") {
                 Button("Move to Recently Deleted", action: model.deleteSelected)
@@ -162,8 +162,10 @@ struct StudioWindow: View {
 
     private var exportMenu: some View {
         Menu {
-            Button("360° JPEG or MP4…", action: model.pickExport)
+            Button("Original Files…") { model.pickExport(.original) }
             Divider()
+            Button("360° JPEG or MP4…") { model.pickExport(.jpeg) }
+                .disabled(model.exportable.isEmpty)
             Group {
                 Button("360° PNG…") { model.pickExport(.png, photosOnly: true) }
                 Button("360° TIFF…") { model.pickExport(.tiff, photosOnly: true) }
@@ -177,7 +179,7 @@ struct StudioWindow: View {
         } label: {
             Label("Export", systemImage: "square.and.arrow.up")
         }
-        .disabled(model.exportable.isEmpty || model.busy != nil)
+        .disabled(model.originalsForExport.isEmpty || model.busy != nil)
     }
 
     @ViewBuilder private var detail: some View {
@@ -228,7 +230,29 @@ struct StudioWindow: View {
     }
 
     @ViewBuilder private func preview(_ media: Media) -> some View {
-        if let content = model.preview {
+        if model.flatImage != nil || model.flatPlayer != nil {
+            if let image = model.flatImage {
+                Image(nsImage: image).resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel(media.name)
+            } else if let player = model.flatPlayer {
+                FlatVideoViewport(player: player).id(ObjectIdentifier(player))
+                if let duration = media.duration {
+                    PlaybackControls(player: player, duration: duration)
+                        .id(ObjectIdentifier(player))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                }
+            }
+            if media.layout == .unknown && media.profile != nil {
+                Button("Use SM-R210 Profile…") { confirmingDual = true }
+                    .disabled(model.busy != nil)
+                    .padding(.bottom, 8)
+                    .confirmationDialog("Apply the SM-R210 dual-fisheye profile?", isPresented: $confirmingDual,
+                                        titleVisibility: .visible) {
+                        Button("Apply Profile") { model.markDual(media) }
+                    }
+            }
+        } else if let content = model.preview {
             PanoramaViewport(content: content, resetID: resetID)
                 .id(ObjectIdentifier(content))
                 .accessibilityHint("Drag or use the arrow keys to look around. Scroll or pinch to zoom.")
@@ -250,27 +274,9 @@ struct StudioWindow: View {
             }
         } else if let progress = model.previewProgress {
             VStack(spacing: 12) {
-                Text(media.kind == .video ? "Preparing 360° video preview" : "Preparing 360° photo preview")
+                Text("Preparing preview")
                 ProgressView(value: progress).frame(width: 220)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if media.layout == .single {
-            ContentUnavailableView("Single-lens capture", systemImage: "circle.lefthalf.filled",
-                                   description: Text("360° stitching requires a dual-lens capture."))
-        } else if media.layout == .unknown {
-            ContentUnavailableView {
-                Label("Unrecognized layout", systemImage: "questionmark.viewfinder")
-            } description: {
-                Text(media.profile == nil ? "There is no stitch profile for this frame size." :
-                    "If the original shows two fisheye circles side by side, you can apply the SM-R210 profile.")
-            } actions: {
-                if media.profile != nil {
-                    Button("Use SM-R210 Profile…") { confirmingDual = true }.disabled(model.busy != nil)
-                }
-            }
-            .confirmationDialog("Apply the SM-R210 dual-fisheye profile?", isPresented: $confirmingDual,
-                                titleVisibility: .visible) {
-                Button("Apply Profile") { model.markDual(media) }
-            }
         }
     }
 

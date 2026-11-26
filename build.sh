@@ -37,6 +37,7 @@ case "$architecture" in
 esac
 cp Info.plist "$bundle/Contents/Info.plist"
 cp THIRD-PARTY-NOTICES.txt "$bundle/Contents/Resources/"
+cp Resources/AppIcon.icns "$bundle/Contents/Resources/"
 if [[ "$identity" = '-' ]]; then
     codesign --force --sign - "$bundle"
 else

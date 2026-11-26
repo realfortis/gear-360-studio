@@ -45,6 +45,21 @@ final class PreviewContent {
     }
 }
 
+struct FlatVideoViewport: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.layer = AVPlayerLayer(player: player)
+        view.wantsLayer = true
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        (view.layer as? AVPlayerLayer)?.player = player
+    }
+}
+
 struct PanoramaViewport: NSViewRepresentable {
     let content: PreviewContent
     let resetID: Int

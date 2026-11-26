@@ -1,0 +1,15 @@
+.DS_Store
+._*
+/Build/
+/Release/
+.build/
+DerivedData/
+.gear360-*/
+*.xcresult
+*.app
+*.dmg
+*.zip
+.env
+*.p12
+*.p8
+*.mobileprovision

@@ -1,0 +1,4 @@
+module GearUSB {
+    header "GearUSB.h"
+    export *
+}

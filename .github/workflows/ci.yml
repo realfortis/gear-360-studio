@@ -1,0 +1,32 @@
+name: macOS checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check scripts
+        run: |
+          bash -n build.sh
+          bash -n release.sh
+          bash -n test.sh
+      - name: Test photos and simulated USB
+        run: ./test.sh --photos-only
+      - name: Build and verify universal app
+        run: |
+          GEAR360_ARCH=universal ./build.sh
+          app="Build/Gear 360 Studio.app"
+          xcrun lipo "$app/Contents/MacOS/Gear 360 Studio" -verify_arch x86_64 arm64
+          codesign --verify --all-architectures --strict "$app"
